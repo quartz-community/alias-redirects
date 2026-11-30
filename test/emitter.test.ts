@@ -90,6 +90,36 @@ describe("AliasRedirects", () => {
       expect(html).toContain('<meta name="robots" content="noindex">');
     });
 
+    it("keeps the #anchor of the address it redirects from", async () => {
+      const file = makeFile({
+        slug: "getting-started/upgrading",
+        relativePath: "getting-started/upgrading.md",
+        aliases: ["upgrading"],
+      });
+      const plugin = AliasRedirects();
+      const emitted = await collectEmitted(plugin.emit(ctx, [makeContent(file)], {} as never));
+      const html = await fs.readFile(emitted[0]!, "utf-8");
+      expect(html).toContain(
+        '<script>location.replace("./getting-started/upgrading" + location.hash)</script>',
+      );
+      // before the meta refresh, which drops the anchor
+      expect(html.indexOf("location.replace")).toBeLessThan(html.indexOf('http-equiv="refresh"'));
+    });
+
+    it("escapes the URL for the script", async () => {
+      const file = makeFile({
+        slug: "a/</script>",
+        relativePath: "a/</script>.md",
+        aliases: ["x"],
+      });
+      const plugin = AliasRedirects();
+      const emitted = await collectEmitted(plugin.emit(ctx, [makeContent(file)], {} as never));
+      const html = await fs.readFile(emitted[0]!, "utf-8");
+      // the script ends at its own </script>, not at one in the URL
+      const script = html.match(/<script>(.*?)<\/script>/)![1]!;
+      expect(script).toBe('location.replace("./a/\\u003c/script>" + location.hash)');
+    });
+
     it("resolves relative aliases against the page's folder", async () => {
       const file = makeFile({
         slug: "a/b/page",

@@ -51,6 +51,8 @@ const write = async (
   return pathToPage;
 };
 
+// The script keeps the address's #anchor (old-url#heading → page#heading), which a meta refresh
+// drops; the meta refresh is the fallback without JavaScript.
 function redirectHtml(title: string, redirectUrl: string): string {
   return `<!DOCTYPE html>
 <html lang="en-us">
@@ -59,6 +61,7 @@ function redirectHtml(title: string, redirectUrl: string): string {
 <link rel="canonical" href="${redirectUrl}">
 <meta name="robots" content="noindex">
 <meta charset="utf-8">
+<script>location.replace(${JSON.stringify(redirectUrl).replace(/</g, "\\u003c")} + location.hash)</script>
 <meta http-equiv="refresh" content="0; url=${redirectUrl}">
 </head>
 </html>
