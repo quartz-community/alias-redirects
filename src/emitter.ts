@@ -197,6 +197,23 @@ export function aliasEscapesOutput(aliasTargetSlug: string): boolean {
   return normalized === ".." || normalized.startsWith("../");
 }
 
+/** Most file systems allow at most 255 bytes per file or folder name (ext4, APFS, NTFS). */
+const MAX_NAME_BYTES = 255;
+
+/**
+ * Whether a redirect for this alias can't be written: a folder or file name in its path (the file
+ * with `.html`) longer than 255 bytes. Counted in UTF-8 bytes, so an alias in Japanese can have
+ * at most 83 characters. Writing it would fail with ENAMETOOLONG and stop every redirect after it
+ * (jackyzha0/quartz#708).
+ */
+export function aliasTooLong(aliasTargetSlug: string): boolean {
+  const segments = aliasTargetSlug.split("/");
+  return segments.some(
+    (segment, i) =>
+      Buffer.byteLength(i === segments.length - 1 ? `${segment}.html` : segment) > MAX_NAME_BYTES,
+  );
+}
+
 async function* processAliases(
   ctx: BuildCtx,
   file: VFile,
@@ -213,6 +230,13 @@ async function* processAliases(
     if (aliasEscapesOutput(aliasTargetSlug)) {
       console.warn(
         `[AliasRedirects] Alias "${aliasTarget}" of "${fullSlug}" points outside the site; skipping redirect.`,
+      );
+      continue;
+    }
+
+    if (aliasTooLong(aliasTargetSlug)) {
+      console.warn(
+        `[AliasRedirects] Alias "${aliasTarget.slice(0, 60)}…" of "${fullSlug}" is too long for a file name (over ${MAX_NAME_BYTES} bytes); skipping redirect.`,
       );
       continue;
     }
