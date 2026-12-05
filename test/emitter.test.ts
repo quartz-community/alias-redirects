@@ -6,7 +6,7 @@ import { VFile } from "vfile";
 import type { Root } from "hast";
 import type { BuildCtx, FilePath, FullSlug, ProcessedContent } from "@quartz-community/types";
 import { AliasRedirects, _resetFsDetectionCache } from "../src/index.js";
-import { aliasEscapesOutput, aliasTargetSlugOf } from "../src/emitter.js";
+import { aliasEscapesOutput, aliasTargetSlugOf, aliasTooLong } from "../src/emitter.js";
 
 function makeBuildCtx(outputDir: string): BuildCtx {
   return {
@@ -153,6 +153,32 @@ describe("AliasRedirects", () => {
       expect(outside).not.toContain("escaped.html");
       expect(outside).not.toContain("abs.html");
       warn.mockRestore();
+    });
+
+    // jackyzha0/quartz#708: ENAMETOOLONG stopped the emitter, so later aliases got no redirect
+    it("skips an alias too long for a file name and keeps going", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const file = makeFile({
+        slug: "page",
+        relativePath: "page.md",
+        aliases: [`very-long-${"x".repeat(300)}`, "after"],
+      });
+      const plugin = AliasRedirects();
+      const emitted = await collectEmitted(plugin.emit(ctx, [makeContent(file)], {} as never));
+      const rel = emitted.map((fp) => path.relative(tmpDir, fp).split(path.sep).join("/"));
+      expect(rel).toEqual(["after.html"]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("too long for a file name"));
+      warn.mockRestore();
+    });
+
+    it("measures names in bytes, per folder and file name", () => {
+      expect(aliasTooLong(`${"a".repeat(250)}`)).toBe(false); // 250 + ".html" = 255
+      expect(aliasTooLong(`${"a".repeat(251)}`)).toBe(true);
+      expect(aliasTooLong(`${"a".repeat(200)}/${"b".repeat(200)}`)).toBe(false);
+      expect(aliasTooLong(`${"a".repeat(256)}/short`)).toBe(true);
+      // 3 bytes per character in UTF-8: 83 × 3 + 5 = 254, 84 × 3 + 5 = 257
+      expect(aliasTooLong("電".repeat(83))).toBe(false);
+      expect(aliasTooLong("電".repeat(84))).toBe(true);
     });
 
     // Slugs are "/"-separated on every OS; path.join gave `a\\b\\old` on Windows
