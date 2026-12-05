@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6
+
+### Patch Changes
+
+- 695af53: While serving (`quartz build --serve`), notes your filters don't publish (drafts, notes without `publish: true`, …) no longer get redirects when they change. A full build already skipped them; on a rebuild their aliases and permalink paths redirected to pages that don't exist.
+
 ## 1.0.5
 
 ### Patch Changes
