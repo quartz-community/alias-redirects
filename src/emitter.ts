@@ -275,8 +275,12 @@ export const AliasRedirects: QuartzEmitterPlugin<Partial<Options>> = (opts) => {
     async *partialEmit(ctx, content, _resources, changeEvents) {
       const emittedPaths = new Set<string>();
       const contentSlugs = collectContentSlugs(content);
+      // `content` is what the filters publish; change events also carry the notes they removed
+      // (drafts, …), which get no redirects, as in a full build
+      const published = new Set(content.map(([, file]) => file.data.slug));
       for (const changeEvent of changeEvents) {
         if (!changeEvent.file) continue;
+        if (!published.has(changeEvent.file.data.slug)) continue;
         if (changeEvent.type === "add" || changeEvent.type === "change") {
           yield* processAliases(ctx, changeEvent.file, emittedPaths, contentSlugs);
           if (options.enableCaseRedirects) {

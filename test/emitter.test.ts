@@ -356,7 +356,12 @@ describe("AliasRedirects", () => {
       const plugin = AliasRedirects();
       const changeEvents = [{ type: "add" as const, path: "Diary/Note.md" as FilePath, file }];
       const emitted = await collectEmitted(
-        plugin.partialEmit!(ctx, [], {} as never, changeEvents) as AsyncGenerator<FilePath>,
+        plugin.partialEmit!(
+          ctx,
+          [makeContent(file)],
+          {} as never,
+          changeEvents,
+        ) as AsyncGenerator<FilePath>,
       );
 
       expect(emitted).toHaveLength(1);
@@ -370,10 +375,36 @@ describe("AliasRedirects", () => {
       const plugin = AliasRedirects();
       const changeEvents = [{ type: "change" as const, path: "Diary/Note.md" as FilePath, file }];
       const emitted = await collectEmitted(
-        plugin.partialEmit!(ctx, [], {} as never, changeEvents) as AsyncGenerator<FilePath>,
+        plugin.partialEmit!(
+          ctx,
+          [makeContent(file)],
+          {} as never,
+          changeEvents,
+        ) as AsyncGenerator<FilePath>,
       );
 
       expect(emitted).toHaveLength(1);
+    });
+
+    // while serving, the change events also carry notes the filters removed (drafts, …)
+    it("does not generate redirects for changed notes that aren't published", async () => {
+      const published = makeFile({ slug: "page", relativePath: "page.md", aliases: ["old-page"] });
+      const draft = makeFile({ slug: "draft", relativePath: "draft.md", aliases: ["old-draft"] });
+      const plugin = AliasRedirects({ enableCaseRedirects: false });
+      const changeEvents = [
+        { type: "change" as const, path: "page.md" as FilePath, file: published },
+        { type: "change" as const, path: "draft.md" as FilePath, file: draft },
+      ];
+      const emitted = await collectEmitted(
+        plugin.partialEmit!(
+          ctx,
+          [makeContent(published)],
+          {} as never,
+          changeEvents,
+        ) as AsyncGenerator<FilePath>,
+      );
+
+      expect(emitted.map((fp) => path.basename(fp))).toEqual(["old-page.html"]);
     });
 
     it("does not generate redirects for deleted files", async () => {
